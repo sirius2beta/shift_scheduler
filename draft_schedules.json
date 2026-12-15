@@ -1,0 +1,163 @@
+{
+  "2026-2": {
+    "holidays": [
+      1,
+      7,
+      8,
+      14,
+      15,
+      21,
+      22,
+      28
+    ],
+    "staff_marks": [
+      {
+        "name": "m",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "y",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "k",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "12": "x"
+        }
+      },
+      {
+        "name": "t",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "u",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "7": "x"
+        }
+      },
+      {
+        "name": "Y",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "Z",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "R",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "C",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      }
+    ]
+  },
+  "2026-12": {
+    "holidays": [
+      5,
+      6,
+      12,
+      13,
+      19,
+      20,
+      25,
+      26,
+      27
+    ],
+    "staff_marks": [
+      {
+        "name": "m",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "y",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "3": "x",
+          "19": "x",
+          "26": "x"
+        }
+      },
+      {
+        "name": "k",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "9": "x"
+        }
+      },
+      {
+        "name": "t",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {}
+      },
+      {
+        "name": "u",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "13": "x"
+        }
+      },
+      {
+        "name": "Y",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "17": "O"
+        }
+      },
+      {
+        "name": "Z",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "16": "O"
+        }
+      },
+      {
+        "name": "R",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "9": "O"
+        }
+      },
+      {
+        "name": "C",
+        "prev_m2": false,
+        "prev_m1": false,
+        "marks": {
+          "18": "O"
+        }
+      }
+    ]
+  },
+  "last_selected": {
+    "year": 2026,
+    "month": 12
+  }
+}

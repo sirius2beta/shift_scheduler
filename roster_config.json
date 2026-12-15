@@ -1,0 +1,47 @@
+[
+  {
+    "name": "m",
+    "req_w": 4,
+    "req_h": 2
+  },
+  {
+    "name": "y",
+    "req_w": 4,
+    "req_h": 2
+  },
+  {
+    "name": "k",
+    "req_w": 4,
+    "req_h": 2
+  },
+  {
+    "name": "t",
+    "req_w": 3,
+    "req_h": 1
+  },
+  {
+    "name": "u",
+    "req_w": 3,
+    "req_h": 2
+  },
+  {
+    "name": "Y",
+    "req_w": 1,
+    "req_h": 0
+  },
+  {
+    "name": "Z",
+    "req_w": 1,
+    "req_h": 0
+  },
+  {
+    "name": "R",
+    "req_w": 1,
+    "req_h": 0
+  },
+  {
+    "name": "C",
+    "req_w": 1,
+    "req_h": 0
+  }
+]

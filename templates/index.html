@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>排班系統 v1</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Noto Serif TC", "PMingLiU", "Microsoft JhengHei", sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #111;
+    }
+
+    header {
+      background: #000000;
+      color: #ffffff;
+      padding: 14px 24px;
+      font-size: 22px;
+      font-family: "Microsoft JhengHei", sans-serif;
+      letter-spacing: 1px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .save-status {
+      font-size: 13px;
+      color: #a8e6cf;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 28px 36px 60px;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .month-select-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: stretch;
+      border: 1.5px solid #000;
+      height: 40px;
+      background: #fff;
+    }
+
+    .month-select-wrapper select {
+      appearance: none;
+      -webkit-appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0 48px 0 36px;
+      font-size: 20px;
+      color: #222;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .month-select-arrow {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 34px;
+      background: #000;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      font-size: 12px;
+    }
+
+    .section-title {
+      font-size: 24px;
+      font-weight: normal;
+      margin: 0;
+      letter-spacing: 2px;
+    }
+
+    .hint-text {
+      font-size: 13px;
+      color: #555;
+      font-family: "Microsoft JhengHei", sans-serif;
+      margin-left: auto;
+    }
+
+    .table-wrapper {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.schedule-grid {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 1200px;
+      table-layout: fixed;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 13px;
+    }
+
+    table.schedule-grid th,
+    table.schedule-grid td {
+      border: 1px solid #b5b5b5;
+      text-align: center;
+      padding: 0;
+      height: 38px;
+      user-select: none;
+    }
+
+    table.schedule-grid thead th {
+      height: 92px;
+      vertical-align: top;
+      padding-top: 10px;
+      font-weight: normal;
+      color: #111;
+    }
+
+    .vertical-text {
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      margin: 0 auto;
+      line-height: 1.2;
+      letter-spacing: 1px;
+      font-size: 13px;
+    }
+
+    .thick-left { border-left: 1.8px solid #000 !important; }
+    .thick-right { border-right: 1.8px solid #000 !important; }
+    .thick-top { border-top: 1.8px solid #000 !important; }
+    .thick-bottom { border-bottom: 1.8px solid #000 !important; }
+
+    /* 假日深灰底 */
+    .holiday-col {
+      background-color: #dadada !important;
+    }
+
+    /* 十字準星高亮 */
+    .crosshair-highlight {
+      background-color: #ececec;
+    }
+    .holiday-col.crosshair-highlight {
+      background-color: #9e9e9e !important;
+    }
+    .crosshair-active {
+      background-color: #dcdcdc !important;
+      outline: 1.5px solid #000;
+      outline-offset: -1.5px;
+    }
+    .holiday-col.crosshair-active {
+      background-color: #8c8c8c !important;
+    }
+
+    .day-header {
+      cursor: pointer;
+    }
+
+    .cell-clickable {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .name-cell-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    .del-row-btn {
+      position: absolute;
+      left: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      color: #bbb;
+      cursor: pointer;
+      padding: 2px 3px;
+      display: none;
+    }
+    .name-cell-wrap:hover .del-row-btn {
+      display: inline-block;
+    }
+    .del-row-btn:hover {
+      color: #d00;
+    }
+
+    .cell-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
+      text-align: center;
+      font-size: 13px;
+      font-family: "Microsoft JhengHei", sans-serif;
+      outline: none;
+    }
+    .cell-input:focus {
+      background: #f2f7ff;
+    }
+
+    .btn-black {
+      background: #000000;
+      color: #ffffff;
+      border: none;
+      padding: 10px 44px;
+      font-size: 20px;
+      letter-spacing: 2px;
+      cursor: pointer;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+    .btn-black:hover {
+      background: #2b2b2b;
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      color: #000000;
+      border: 1.5px solid #000000;
+      padding: 8.5px 24px;
+      font-size: 18px;
+      letter-spacing: 1px;
+      cursor: pointer;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+    .btn-outline:hover {
+      background: #f0f0f0;
+    }
+
+    .left-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 2px;
+      align-items: center;
+    }
+
+    .bottom-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 16px;
+      margin-top: 32px;
+    }
+
+    .error-box {
+      display: none;
+      margin-top: 20px;
+      padding: 16px 20px;
+      border: 1.5px solid #b00020;
+      background: #fff5f5;
+      color: #8a0018;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    /* 畫面二：試算結果樣式 */
+    #resultView {
+      display: none;
+    }
+
+    .result-title {
+      text-align: center;
+      font-size: 24px;
+      font-weight: normal;
+      letter-spacing: 2px;
+      margin: 10px 0 22px;
+    }
+
+    table.result-horizontal {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 1120px;
+      table-layout: fixed;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 13px;
+      margin-bottom: 36px;
+    }
+
+    table.result-horizontal td {
+      border: 1px solid #b5b5b5;
+      text-align: center;
+      height: 52px;
+    }
+
+    table.result-horizontal td:first-child {
+      width: 44px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+
+    table.result-horizontal td:last-child {
+      border-right: 1.8px solid #000;
+    }
+
+    .stats-section {
+      max-width: 580px;
+      margin-top: 10px;
+    }
+
+    .stats-title {
+      font-size: 22px;
+      font-weight: normal;
+      letter-spacing: 2px;
+      margin-bottom: 12px;
+    }
+
+    table.stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      border-top: 1.5px solid #000;
+      border-bottom: 1.5px solid #000;
+    }
+
+    table.stats-table th {
+      text-align: left;
+      padding: 10px 12px;
+      font-weight: bold;
+      border-bottom: 1.2px solid #000;
+    }
+
+    table.stats-table td {
+      padding: 10px 12px;
+    }
+
+    table.stats-table tbody tr:nth-child(odd) {
+      background-color: #cccccc;
+    }
+    /* 排班邏輯說明折疊面板（Toggle） */
+    details.logic-toggle {
+    margin-top: 28px;
+    border-top: 1.5px solid #000;
+    border-bottom: 1.5px solid #000;
+    font-family: "Microsoft JhengHei", sans-serif;
+    }
+
+    details.logic-toggle summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 12px 6px;
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+    }
+
+    details.logic-toggle summary::-webkit-details-marker {
+    display: none;
+    }
+
+    details.logic-toggle summary::after {
+    content: "＋ 展開檢視";
+    font-size: 13px;
+    font-weight: normal;
+    color: #555;
+    }
+
+    details.logic-toggle[open] summary::after {
+    content: "－ 收合";
+    }
+
+    details.logic-toggle summary:hover {
+    background-color: #f5f5f5;
+    }
+
+    .logic-content {
+    padding: 6px 16px 18px 24px;
+    border-top: 1px solid #d5d5d5;
+    font-size: 13.5px;
+    line-height: 1.85;
+    color: #222;
+    }
+
+    .logic-content ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    }
+
+    .logic-content li {
+    margin-bottom: 6px;
+    }
+
+    .logic-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    font-size: 12px;
+    margin-right: 6px;
+    border: 1px solid #000;
+    }
+
+    .logic-tag.hard {
+    background: #000;
+    color: #fff;
+    }
+
+    .logic-tag.soft {
+    background: #fff;
+    color: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <span>排班系統 v1</span>
+    <span class="save-status" id="saveStatus">✓ 已自動儲存</span>
+  </header>
+
+  <div class="container">
+    <!-- ==================== 畫面一：預班表 ==================== -->
+    <div id="inputView">
+      <div class="toolbar">
+        <div class="month-select-wrapper">
+          <select id="monthSelect" onchange="loadCalendarAndDraft()"></select>
+          <div class="month-select-arrow">▼</div>
+        </div>
+        <h2 class="section-title">預班表</h2>
+        <div class="hint-text" id="calendarSummary">載入中...</div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="schedule-grid" id="preScheduleTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="left-actions">
+        <button class="btn-black" onclick="addStaffRow()">加入人員</button>
+        <button class="btn-outline" onclick="clearMonthlyMarks()">清空本月預休</button>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+
+      <div class="bottom-actions">
+        <button class="btn-black" onclick="runSolve(true)">試算</button>
+      </div>
+      <!-- 排班邏輯說明 Toggle -->
+      <details class="logic-toggle">
+        <summary>系統排班演算法與規則說明（Google OR-Tools CP-SAT）</summary>
+        <div class="logic-content">
+          <ul>
+            <li><span class="logic-tag hard">硬性限制</span><b>每日人力配置：</b>每天固定指派 1 位人員值班，全月不開天窗。</li>
+            <li><span class="logic-tag hard">硬性限制</span><b>平假日班數精準配額：</b>每位人員該月的平日總班數與假日總班數，必須 100% 符合右側設定的「班數(平)」與「班數(假)」。</li>
+            <li><span class="logic-tag hard">硬性限制</span><b>嚴禁連續值班（No QD）：</b>任何人員皆不可連續兩天值班（包含「前月-1日」值班者，本月 1 日強制輪空）。</li>
+            <li><span class="logic-tag hard">硬性限制</span><b>個人預休（x）與指定值班（O）：</b>標記 <b>x</b> 的日期絕對不排班；資深人員標記 <b>O</b> 的日期強制鎖定值班（並自動計入該員的平/假日總額度中）。</li>
+            <li><span class="logic-tag soft">軟性最佳化</span><b>盡量避免隔日值班（QOD）：</b>演算法會自動搜尋全月「值一天、休一天、再值一天」總次數最少的組合（包含「前月-2日 → 本月1日」與「前月-1日 → 本月2日」的跨月 QOD）。</li>
+            <li><span class="logic-tag soft">軟性最佳化</span><b>QOD 公平性平均分攤（Min-Max 策略）：</b>當受限於連假或預休而無法達成零 QOD 時，優先壓低「單人最高 QOD 次數」（權重 10:1），避免所有隔日班集中在同一人身上。</li>
+            <li><span class="logic-tag soft">互動機制</span><b>多組最佳解切換與無解診斷：</b>在結果頁重複點擊「試算」會切換不同隨機種子（Seed）產出等價最佳班表；若條件互相矛盾導致無解，系統會自動透過衝突核心分析（IIS）列出打架的預休或額度條件。</li>
+          </ul>
+        </div>
+      </details>
+
+
+    </div>
+
+    <!-- ==================== 畫面二：試算結果 ==================== -->
+    <div id="resultView">
+      <h2 class="result-title" id="resultTitle">二月值班表試算結果</h2>
+
+      <div class="table-wrapper">
+        <table class="result-horizontal" id="resultHorizontalTable"></table>
+      </div>
+
+      <div class="stats-section">
+        <div class="stats-title">班數統計表</div>
+        <table class="stats-table">
+          <thead>
+            <tr>
+              <th style="width: 15%;"></th>
+              <th style="width: 28%;">平</th>
+              <th style="width: 28%;">假</th>
+              <th style="width: 29%;">QOD</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="bottom-actions">
+        <span id="seedBadge" style="font-size:13px; color:#666; font-family:'Microsoft JhengHei',sans-serif;"></span>
+        <button class="btn-outline" onclick="backToEdit()">返回修改預班表</button>
+        <button class="btn-black" onclick="runSolve(false)">試算</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MONTH_NAMES = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+    const TARGET_YEAR = 2026;
+    let currentMonth = 2;
+    let currentSeed = 1;
+    let seenSchedules = [];
+    let saveTimer = null;
+
+    let daysMeta = [];
+    let staffRows = [];
+
+    function initMonthDropdown() {
+      const sel = document.getElementById("monthSelect");
+      MONTH_NAMES.forEach((label, idx) => {
+        const opt = document.createElement("option");
+        opt.value = idx + 1;
+        opt.textContent = label;
+        if (idx + 1 === currentMonth) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function initCrosshairHighlight() {
+      const table = document.getElementById("preScheduleTable");
+
+      table.addEventListener("mouseover", (e) => {
+        const cell = e.target.closest("td, th");
+        if (!cell || !table.contains(cell)) return;
+
+        table.querySelectorAll(".crosshair-highlight, .crosshair-active").forEach(el => {
+          el.classList.remove("crosshair-highlight", "crosshair-active");
+        });
+
+        const colIdx = cell.cellIndex;
+        const row = cell.parentElement;
+
+        if (row.parentElement.tagName === "TBODY") {
+          Array.from(row.cells).forEach(td => td.classList.add("crosshair-highlight"));
+        }
+
+        Array.from(table.rows).forEach(r => {
+          if (r.cells[colIdx]) {
+            r.cells[colIdx].classList.add("crosshair-highlight");
+          }
+        });
+
+        cell.classList.add("crosshair-active");
+      });
+
+      table.addEventListener("mouseleave", () => {
+        table.querySelectorAll(".crosshair-highlight, .crosshair-active").forEach(el => {
+          el.classList.remove("crosshair-highlight", "crosshair-active");
+        });
+      });
+    }
+
+    async function initApp() {
+      initMonthDropdown();
+      initCrosshairHighlight();
+
+      // 1. 同時載入「儲存的名單/額度」與「上次最後選定的年月草稿」
+      const [rosterRes, draftRes] = await Promise.all([
+        fetch("/api/roster"),
+        fetch("/api/draft")
+      ]);
+      const rosterData = await rosterRes.json();
+      const draftData = await draftRes.json();
+
+      staffRows = rosterData.roster.map(item => ({
+        name: item.name,
+        req_w: item.req_w,
+        req_h: item.req_h,
+        prev_m2: false,
+        prev_m1: false,
+        marks: {}
+      }));
+
+      // 2. 將下拉選單同步為上次最後停留的月份
+      currentMonth = draftData.month;
+      document.getElementById("monthSelect").value = currentMonth;
+
+      // 3. 載入該月日曆並套用草稿
+      await loadCalendarAndDraft(false);
+    }
+
+    async function loadCalendarAndDraft(saveMonthSelection = true) {
+      currentMonth = parseInt(document.getElementById("monthSelect").value);
+      document.getElementById("errorBox").style.display = "none";
+
+      // 若是使用者手動切換下拉選單，立刻把新選定的月份記錄下來
+      if (saveMonthSelection) {
+        fetch("/api/draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ year: TARGET_YEAR, month: currentMonth })
+        });
+      }
+
+      const [calRes, draftRes] = await Promise.all([
+        fetch(`/api/calendar?year=${TARGET_YEAR}&month=${currentMonth}`),
+        fetch(`/api/draft?year=${TARGET_YEAR}&month=${currentMonth}`)
+      ]);
+
+      const calData = await calRes.json();
+      const draftData = await draftRes.json();
+      daysMeta = calData.days;
+
+      staffRows.forEach(s => {
+        s.prev_m2 = false;
+        s.prev_m1 = false;
+        s.marks = {};
+      });
+
+      if (draftData.draft) {
+        const savedHolidays = new Set(draftData.draft.holidays || []);
+        daysMeta.forEach(d => {
+          d.is_holiday = savedHolidays.has(d.day);
+        });
+
+        const savedMarksList = draftData.draft.staff_marks || [];
+        staffRows.forEach((s, idx) => {
+          const matched = savedMarksList.find(m => m.name === s.name) || savedMarksList[idx];
+          if (matched) {
+            s.prev_m2 = !!matched.prev_m2;
+            s.prev_m1 = !!matched.prev_m1;
+            s.marks = matched.marks || {};
+          }
+        });
+      }
+
+      renderPreTable();
+    }
+    // 同時自動儲存「名單/額度」與「當月預班草稿」
+    function scheduleAutoSave(msg = "✓ 已自動儲存名單與預班草稿") {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const rosterPayload = staffRows.map(s => ({
+          name: s.name,
+          req_w: parseInt(s.req_w) || 0,
+          req_h: parseInt(s.req_h) || 0
+        }));
+
+        const draftPayload = {
+          year: TARGET_YEAR,
+          month: currentMonth,
+          holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
+          staff_marks: staffRows.map(s => ({
+            name: s.name,
+            prev_m2: s.prev_m2,
+            prev_m1: s.prev_m1,
+            marks: s.marks
+          }))
+        };
+
+        await Promise.all([
+          fetch("/api/roster", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ roster: rosterPayload })
+          }),
+          fetch("/api/draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(draftPayload)
+          })
+        ]);
+
+        const badge = document.getElementById("saveStatus");
+        badge.textContent = msg;
+        badge.style.opacity = "1";
+        setTimeout(() => { badge.style.opacity = "0"; }, 2000);
+      }, 300);
+    }
+
+    function updateSummaryText() {
+      const wCount = daysMeta.filter(d => !d.is_holiday).length;
+      const hCount = daysMeta.filter(d => d.is_holiday).length;
+      const sumW = staffRows.reduce((acc, s) => acc + (parseInt(s.req_w) || 0), 0);
+      const sumH = staffRows.reduce((acc, s) => acc + (parseInt(s.req_h) || 0), 0);
+      document.getElementById("calendarSummary").innerHTML =
+        `本月共 <b>${wCount}</b> 平日 / <b>${hCount}</b> 假日（目前設定總和：平日 <b>${sumW}</b>、假日 <b>${sumH}</b>） ｜ 點擊格子切換 <b>空白 → x (預休) → O (指定班)</b>`;
+    }
+
+    function renderPreTable() {
+      const thead = document.getElementById("tableHead");
+      const tbody = document.getElementById("tableBody");
+
+      let headHtml = `<tr>
+        <th style="width: 58px;"><div class="vertical-text">人員/日期</div></th>
+        <th class="thick-left thick-top" style="width: 34px;"><div class="vertical-text">前月-2日</div></th>
+        <th class="thick-right thick-top" style="width: 34px;"><div class="vertical-text">前月-1日</div></th>`;
+
+      daysMeta.forEach((d, idx) => {
+        const cls = d.is_holiday ? "day-header holiday-col" : "day-header";
+        headHtml += `<th class="${cls}" onclick="toggleHoliday(${idx})" title="點擊切換平日/假日">${d.day}</th>`;
+      });
+
+      headHtml += `
+        <th class="thick-left thick-top" style="width: 34px;"><div class="vertical-text">班數(平)</div></th>
+        <th class="thick-right thick-top" style="width: 34px;"><div class="vertical-text">班數(假)</div></th>
+      </tr>`;
+      thead.innerHTML = headHtml;
+
+      let bodyHtml = "";
+      staffRows.forEach((staff, rIdx) => {
+        const isLast = rIdx === staffRows.length - 1;
+        const bottomCls = isLast ? "thick-bottom" : "";
+
+        bodyHtml += `<tr>
+          <td>
+            <div class="name-cell-wrap">
+              <span class="del-row-btn" onclick="removeStaffRow(${rIdx})" title="刪除此人員">✕</span>
+              <input class="cell-input" value="${staff.name}"
+                onchange="staffRows[${rIdx}].name = this.value; scheduleAutoSave();" />
+            </div>
+          </td>
+          <td class="cell-clickable thick-left ${bottomCls}" onclick="togglePrevDay(${rIdx}, 'prev_m2')">
+            ${staff.prev_m2 ? "O" : ""}
+          </td>
+          <td class="cell-clickable thick-right ${bottomCls}" onclick="togglePrevDay(${rIdx}, 'prev_m1')">
+            ${staff.prev_m1 ? "O" : ""}
+          </td>`;
+
+        daysMeta.forEach(d => {
+          const mark = staff.marks[d.day] || "";
+          const colCls = d.is_holiday ? "cell-clickable holiday-col" : "cell-clickable";
+          bodyHtml += `<td class="${colCls}" onclick="cycleCellMark(${rIdx}, ${d.day})">${mark}</td>`;
+        });
+
+        bodyHtml += `
+          <td class="thick-left ${bottomCls}">
+            <input class="cell-input" type="number" min="0" value="${staff.req_w}"
+              onchange="staffRows[${rIdx}].req_w = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+          </td>
+          <td class="thick-right ${bottomCls}">
+            <input class="cell-input" type="number" min="0" value="${staff.req_h}"
+              onchange="staffRows[${rIdx}].req_h = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+          </td>
+        </tr>`;
+      });
+
+      tbody.innerHTML = bodyHtml;
+      updateSummaryText();
+    }
+
+    function toggleHoliday(dayIdx) {
+      daysMeta[dayIdx].is_holiday = !daysMeta[dayIdx].is_holiday;
+      renderPreTable();
+      scheduleAutoSave("✓ 已儲存平假日設定");
+    }
+
+    function togglePrevDay(rowIdx, key) {
+      const nextVal = !staffRows[rowIdx][key];
+      staffRows.forEach(s => s[key] = false);
+      staffRows[rowIdx][key] = nextVal;
+      renderPreTable();
+      scheduleAutoSave("✓ 已暫存預班表");
+    }
+
+    function cycleCellMark(rowIdx, day) {
+      const cur = staffRows[rowIdx].marks[day] || "";
+      if (cur === "") {
+        staffRows[rowIdx].marks[day] = "x";
+      } else if (cur === "x") {
+        staffRows[rowIdx].marks[day] = "O";
+      } else {
+        delete staffRows[rowIdx].marks[day];
+      }
+      renderPreTable();
+      scheduleAutoSave("✓ 已暫存預班表");
+    }
+
+    function addStaffRow() {
+      const nextChar = String.fromCharCode(65 + (staffRows.length % 26));
+      staffRows.push({
+        name: nextChar,
+        prev_m2: false,
+        prev_m1: false,
+        marks: {},
+        req_w: 0,
+        req_h: 0
+      });
+      renderPreTable();
+      scheduleAutoSave();
+    }
+
+    function removeStaffRow(rowIdx) {
+      if (staffRows.length <= 1) return;
+      staffRows.splice(rowIdx, 1);
+      renderPreTable();
+      scheduleAutoSave();
+    }
+
+    function clearMonthlyMarks() {
+      staffRows.forEach(s => {
+        s.marks = {};
+        s.prev_m2 = false;
+        s.prev_m1 = false;
+      });
+      document.getElementById("errorBox").style.display = "none";
+      renderPreTable();
+      scheduleAutoSave("✓ 已清空並儲存本月預班");
+    }
+
+    async function runSolve(resetSeed) {
+      if (resetSeed) {
+        currentSeed = 1;
+        seenSchedules = []; // 從預班表重新開始試算時，清空歷史紀錄
+      } else {
+        currentSeed += 1;
+      }
+
+      const errorBox = document.getElementById("errorBox");
+      errorBox.style.display = "none";
+
+      const payload = {
+        month: currentMonth,
+        num_days: daysMeta.length,
+        holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
+        seed: currentSeed,
+        excluded_schedules: seenSchedules, // 【新增】傳給後端排除
+        min_diff_days: 2,                  // 至少要有 2 天（兩人互換）跟前面看過的不同
+        staff: staffRows.map(s => {
+          const day_off = [];
+          const fixed_shifts = [];
+          Object.entries(s.marks).forEach(([dayStr, val]) => {
+            const d = parseInt(dayStr);
+            if (val === "x") day_off.push(d);
+            if (val === "O") fixed_shifts.push(d);
+          });
+          return {
+            name: s.name,
+            prev_m2: s.prev_m2,
+            prev_m1: s.prev_m1,
+            req_w: s.req_w,
+            req_h: s.req_h,
+            day_off,
+            fixed_shifts
+          };
+        })
+      };
+
+      const res = await fetch("/api/solve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await res.json();
+
+      if (!result.success) {
+        // 若是因為已經看過所有等價組合而無解，自動提示並從方案 #1 重新循環
+        if (!resetSeed && seenSchedules.length > 0) {
+          alert(`所有符合條件的不同組合（共 ${seenSchedules.length} 組）皆已檢視完畢，將從方案 #1 重新循環！`);
+          return runSolve(true);
+        }
+
+        backToEdit();
+        errorBox.innerHTML = "<b>⚠️ 無法產生班表，原因如下：</b><br>" +
+          result.errors.map(e => `• ${e}`).join("<br>");
+        errorBox.style.display = "block";
+        return;
+      }
+
+      // 【新增】將剛算出的這張新班表存進已看過清單中
+      if (result.assignment_indices) {
+        seenSchedules.push(result.assignment_indices);
+      }
+
+      renderResultView(result);
+    }
+
+    function renderResultView(result) {
+      document.getElementById("inputView").style.display = "none";
+      document.getElementById("resultView").style.display = "block";
+
+      const monthName = MONTH_NAMES[currentMonth - 1];
+      document.getElementById("resultTitle").textContent = `${monthName}值班表試算結果`;
+      document.getElementById("seedBadge").textContent =
+        `方案編號 #${result.seed}（全月 QOD 總次數：${result.total_qod} 次）`;
+
+      let rowDateHtml = `<tr><td>日<br>期</td>`;
+      let rowStaffHtml = `<tr><td>人<br>員</td>`;
+
+      result.schedule.forEach(item => {
+        const cls = item.is_holiday ? 'class="holiday-col"' : "";
+        rowDateHtml += `<td ${cls}>${item.day}</td>`;
+        rowStaffHtml += `<td ${cls}>${item.staff}</td>`;
+      });
+
+      rowDateHtml += `</tr>`;
+      rowStaffHtml += `</tr>`;
+      document.getElementById("resultHorizontalTable").innerHTML = rowDateHtml + rowStaffHtml;
+
+      let statsHtml = "";
+      result.stats.forEach(st => {
+        statsHtml += `<tr>
+          <td>${st.name}</td>
+          <td>${st.weekday_count}</td>
+          <td>${st.holiday_count}</td>
+          <td>${st.qod_count}</td>
+        </tr>`;
+      });
+      document.getElementById("statsTableBody").innerHTML = statsHtml;
+    }
+
+    function backToEdit() {
+      document.getElementById("resultView").style.display = "none";
+      document.getElementById("inputView").style.display = "block";
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
