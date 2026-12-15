@@ -16,6 +16,21 @@
       color: #111;
     }
 
+    #sharkBackground {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.15;
+    }
+
+    header, .container {
+      position: relative;
+      z-index: 1;
+    }
+
     header {
       background: #000000;
       color: #ffffff;
@@ -68,6 +83,12 @@
       color: #222;
       cursor: pointer;
       outline: none;
+    }
+
+    .year-select-wrapper select {
+      padding-left: 14px;
+      padding-right: 38px;
+      font-size: 18px;
     }
 
     .month-select-arrow {
@@ -422,6 +443,8 @@
 </head>
 <body>
 
+  <canvas id="sharkBackground" aria-hidden="true"></canvas>
+
   <header>
     <span>排班系統 v1</span>
     <span class="save-status" id="saveStatus">✓ 已自動儲存</span>
@@ -431,8 +454,19 @@
     <!-- ==================== 畫面一：預班表 ==================== -->
     <div id="inputView">
       <div class="toolbar">
+        <div class="month-select-wrapper year-select-wrapper">
+          <select id="yearSelect" aria-label="選擇年份" onchange="loadCalendarAndDraft()"></select>
+          <div class="month-select-arrow">▼</div>
+        </div>
         <div class="month-select-wrapper">
           <select id="monthSelect" onchange="loadCalendarAndDraft()"></select>
+          <div class="month-select-arrow">▼</div>
+        </div>
+        <div class="month-select-wrapper">
+          <select id="departmentSelect" aria-label="選擇單位" onchange="switchDepartment()">
+            <option value="ICU">ICU</option>
+            <option value="WARD">&#x4E00;&#x822C;&#x75C5;&#x623F;</option>
+          </select>
           <div class="month-select-arrow">▼</div>
         </div>
         <h2 class="section-title">預班表</h2>
@@ -507,9 +541,48 @@
   </div>
 
   <script>
+    // Render the user's ASCII art as a still background, preserving its spacing.
+    async function drawStaticAsciiBackground() {
+      const canvas = document.getElementById("sharkBackground");
+      const ctx = canvas.getContext("2d");
+      let width = 0, height = 0;
+      let art = [];
+      try {
+        const response = await fetch("/ascii_art");
+        const text = await response.text();
+        art = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+      } catch (error) {
+        return;
+      }
+      if (!art.some(line => line.trim())) return;
+
+      function resize() {
+        const scale = window.devicePixelRatio || 1;
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        const maxColumns = Math.max(...art.map(line => line.length));
+        const fontSize = Math.max(1.5, Math.min(16, width * 0.82 / (maxColumns * 0.62), height * 0.76 / (art.length * 1.2)));
+        const lineHeight = fontSize * 1.2;
+        const charWidth = fontSize * 0.62;
+        const left = Math.max(0, (width - maxColumns * charWidth) / 2);
+        const top = Math.max(0, (height - art.length * lineHeight) / 2);
+        ctx.font = `${fontSize}px monospace`;
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "#566168";
+        art.forEach((line, row) => ctx.fillText(line, left, top + row * lineHeight));
+      }
+      resize();
+      window.addEventListener("resize", resize);
+    }
+
     const MONTH_NAMES = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
-    const TARGET_YEAR = 2026;
+    let currentYear = 2026;
     let currentMonth = 2;
+    let currentDepartment = "ICU";
     let currentSeed = 1;
     let seenSchedules = [];
     let saveTimer = null;
@@ -518,6 +591,13 @@
     let staffRows = [];
 
     function initMonthDropdown() {
+      const yearSel = document.getElementById("yearSelect");
+      for (let year = 2020; year <= 2040; year++) {
+        const opt = document.createElement("option");
+        opt.value = year;
+        opt.textContent = year;
+        yearSel.appendChild(opt);
+      }
       const sel = document.getElementById("monthSelect");
       MONTH_NAMES.forEach((label, idx) => {
         const opt = document.createElement("option");
@@ -568,30 +648,61 @@
 
       // 1. 同時載入「儲存的名單/額度」與「上次最後選定的年月草稿」
       const [rosterRes, draftRes] = await Promise.all([
-        fetch("/api/roster"),
-        fetch("/api/draft")
+        fetch(`/api/roster?department=${currentDepartment}`),
+        fetch(`/api/draft?department=${currentDepartment}`)
       ]);
       const rosterData = await rosterRes.json();
       const draftData = await draftRes.json();
 
-      staffRows = rosterData.roster.map(item => ({
-        name: item.name,
-        req_w: item.req_w,
-        req_h: item.req_h,
-        prev_m2: false,
-        prev_m1: false,
-        marks: {}
-      }));
+      staffRows = makeStaffRows(rosterData.roster);
 
       // 2. 將下拉選單同步為上次最後停留的月份
       currentMonth = draftData.month;
+      currentYear = draftData.year;
+      document.getElementById("yearSelect").value = currentYear;
       document.getElementById("monthSelect").value = currentMonth;
 
       // 3. 載入該月日曆並套用草稿
       await loadCalendarAndDraft(false);
     }
 
+    function makeStaffRows(roster) {
+      return roster.map(item => ({
+        name: item.name,
+        req_w: item.req_w,
+        req_h: item.req_h,
+        req_w_full: parseInt(item.req_w_full) || 0,
+        req_h_full: parseInt(item.req_h_full) || 0,
+        prev_m2: false,
+        prev_m1: false,
+        marks: {}
+      }));
+    }
+
+    async function switchDepartment() {
+      const nextDepartment = document.getElementById("departmentSelect").value;
+      if (nextDepartment === currentDepartment) return;
+
+      clearTimeout(saveTimer);
+      await persistCurrentState();
+      currentDepartment = nextDepartment;
+      seenSchedules = [];
+      const [rosterRes, draftRes] = await Promise.all([
+        fetch(`/api/roster?department=${currentDepartment}`),
+        fetch(`/api/draft?department=${currentDepartment}`)
+      ]);
+      const rosterData = await rosterRes.json();
+      const draftData = await draftRes.json();
+      staffRows = makeStaffRows(rosterData.roster);
+      currentYear = draftData.year;
+      currentMonth = draftData.month;
+      document.getElementById("yearSelect").value = currentYear;
+      document.getElementById("monthSelect").value = currentMonth;
+      await loadCalendarAndDraft(false);
+    }
+
     async function loadCalendarAndDraft(saveMonthSelection = true) {
+      currentYear = parseInt(document.getElementById("yearSelect").value);
       currentMonth = parseInt(document.getElementById("monthSelect").value);
       document.getElementById("errorBox").style.display = "none";
 
@@ -600,13 +711,13 @@
         fetch("/api/draft", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ year: TARGET_YEAR, month: currentMonth })
+          body: JSON.stringify({ department: currentDepartment, year: currentYear, month: currentMonth })
         });
       }
 
       const [calRes, draftRes] = await Promise.all([
-        fetch(`/api/calendar?year=${TARGET_YEAR}&month=${currentMonth}`),
-        fetch(`/api/draft?year=${TARGET_YEAR}&month=${currentMonth}`)
+        fetch(`/api/calendar?year=${currentYear}&month=${currentMonth}`),
+        fetch(`/api/draft?department=${currentDepartment}&year=${currentYear}&month=${currentMonth}`)
       ]);
 
       const calData = await calRes.json();
@@ -641,52 +752,60 @@
     // 同時自動儲存「名單/額度」與「當月預班草稿」
     function scheduleAutoSave(msg = "✓ 已自動儲存名單與預班草稿") {
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        const rosterPayload = staffRows.map(s => ({
+      saveTimer = setTimeout(() => persistCurrentState(msg), 300);
+    }
+
+    async function persistCurrentState(msg = "") {
+      const rosterPayload = staffRows.map(s => ({
+        name: s.name,
+        req_w: parseInt(s.req_w) || 0,
+        req_h: parseInt(s.req_h) || 0,
+        req_w_full: parseInt(s.req_w_full) || 0,
+        req_h_full: parseInt(s.req_h_full) || 0
+      }));
+      const draftPayload = {
+        department: currentDepartment,
+        year: currentYear,
+        month: currentMonth,
+        holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
+        staff_marks: staffRows.map(s => ({
           name: s.name,
-          req_w: parseInt(s.req_w) || 0,
-          req_h: parseInt(s.req_h) || 0
-        }));
-
-        const draftPayload = {
-          year: TARGET_YEAR,
-          month: currentMonth,
-          holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
-          staff_marks: staffRows.map(s => ({
-            name: s.name,
-            prev_m2: s.prev_m2,
-            prev_m1: s.prev_m1,
-            marks: s.marks
-          }))
-        };
-
-        await Promise.all([
-          fetch("/api/roster", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ roster: rosterPayload })
-          }),
-          fetch("/api/draft", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(draftPayload)
-          })
-        ]);
-
+          prev_m2: s.prev_m2,
+          prev_m1: s.prev_m1,
+          marks: s.marks
+        }))
+      };
+      await Promise.all([
+        fetch(`/api/roster?department=${currentDepartment}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ roster: rosterPayload })
+        }),
+        fetch("/api/draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(draftPayload)
+        })
+      ]);
+      if (msg) {
         const badge = document.getElementById("saveStatus");
         badge.textContent = msg;
         badge.style.opacity = "1";
         setTimeout(() => { badge.style.opacity = "0"; }, 2000);
-      }, 300);
+      }
     }
 
     function updateSummaryText() {
       const wCount = daysMeta.filter(d => !d.is_holiday).length;
       const hCount = daysMeta.filter(d => d.is_holiday).length;
-      const sumW = staffRows.reduce((acc, s) => acc + (parseInt(s.req_w) || 0), 0);
-      const sumH = staffRows.reduce((acc, s) => acc + (parseInt(s.req_h) || 0), 0);
+      const sumW = staffRows.reduce((acc, s) => acc + (parseInt(s.req_w) || 0) + 2 * (parseInt(s.req_w_full) || 0), 0);
+      const sumH = staffRows.reduce((acc, s) => acc + (parseInt(s.req_h) || 0) + 2 * (parseInt(s.req_h_full) || 0), 0);
       document.getElementById("calendarSummary").innerHTML =
         `本月共 <b>${wCount}</b> 平日 / <b>${hCount}</b> 假日（目前設定總和：平日 <b>${sumW}</b>、假日 <b>${sumH}</b>） ｜ 點擊格子切換 <b>空白 → x (預休) → O (指定班)</b>`;
+      if (currentDepartment === "WARD") {
+        document.getElementById("calendarSummary").innerHTML +=
+          `<br>\u4e00\u822c\u75c5\u623f\u9700\u6c42\uff1a\u5e73\u65e5 ${wCount * 2} \u73ed\u3001\u5047\u65e5 ${hCount * 2} \u73ed\uff089F\u30016F \u5404\u4e00\u4eba\uff09`;
+      }
     }
 
     function renderPreTable() {
@@ -707,6 +826,9 @@
         <th class="thick-left thick-top" style="width: 34px;"><div class="vertical-text">班數(平)</div></th>
         <th class="thick-right thick-top" style="width: 34px;"><div class="vertical-text">班數(假)</div></th>
       </tr>`;
+      if (currentDepartment === "WARD") {
+        headHtml = headHtml.replace("</tr>", `<th class="thick-left thick-top" style="width: 34px;"><div class="vertical-text">\u5e73\u5168</div></th><th class="thick-right thick-top" style="width: 34px;"><div class="vertical-text">\u5047\u5168</div></th></tr>`);
+      }
       thead.innerHTML = headHtml;
 
       let bodyHtml = "";
@@ -744,11 +866,23 @@
             <input class="cell-input" type="number" min="0" value="${staff.req_h}"
               onchange="staffRows[${rIdx}].req_h = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
           </td>
+          ${currentDepartment === "WARD" ? `
+          <td class="thick-left ${bottomCls}">
+            <input class="cell-input" type="number" min="0" value="${staff.req_w_full || 0}"
+              aria-label="\u5e73\u65e5\u96d9\u5340\u73ed\u5929\u6578"
+              onchange="staffRows[${rIdx}].req_w_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+          </td>
+          <td class="thick-right ${bottomCls}">
+            <input class="cell-input" type="number" min="0" value="${staff.req_h_full || 0}"
+              aria-label="\u5047\u65e5\u96d9\u5340\u73ed\u5929\u6578"
+              onchange="staffRows[${rIdx}].req_h_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+          </td>` : ""}
         </tr>`;
       });
 
       tbody.innerHTML = bodyHtml;
       updateSummaryText();
+
     }
 
     function toggleHoliday(dayIdx) {
@@ -786,7 +920,9 @@
         prev_m1: false,
         marks: {},
         req_w: 0,
-        req_h: 0
+        req_h: 0,
+        req_w_full: 0,
+        req_h_full: 0
       });
       renderPreTable();
       scheduleAutoSave();
@@ -822,6 +958,7 @@
       errorBox.style.display = "none";
 
       const payload = {
+        department: currentDepartment,
         month: currentMonth,
         num_days: daysMeta.length,
         holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
@@ -842,6 +979,8 @@
             prev_m1: s.prev_m1,
             req_w: s.req_w,
             req_h: s.req_h,
+            req_w_full: parseInt(s.req_w_full) || 0,
+            req_h_full: parseInt(s.req_h_full) || 0,
             day_off,
             fixed_shifts
           };
@@ -882,22 +1021,24 @@
       document.getElementById("resultView").style.display = "block";
 
       const monthName = MONTH_NAMES[currentMonth - 1];
-      document.getElementById("resultTitle").textContent = `${monthName}值班表試算結果`;
+      const departmentName = currentDepartment === "WARD" ? "\u4e00\u822c\u75c5\u623f" : "ICU";
+      document.getElementById("resultTitle").textContent = `${currentYear} / ${monthName} ${departmentName}`;
       document.getElementById("seedBadge").textContent =
         `方案編號 #${result.seed}（全月 QOD 總次數：${result.total_qod} 次）`;
 
-      let rowDateHtml = `<tr><td>日<br>期</td>`;
-      let rowStaffHtml = `<tr><td>人<br>員</td>`;
-
-      result.schedule.forEach(item => {
+      let tableHtml = "";
+      const dateCells = result.schedule.map(item => {
         const cls = item.is_holiday ? 'class="holiday-col"' : "";
-        rowDateHtml += `<td ${cls}>${item.day}</td>`;
-        rowStaffHtml += `<td ${cls}>${item.staff}</td>`;
-      });
-
-      rowDateHtml += `</tr>`;
-      rowStaffHtml += `</tr>`;
-      document.getElementById("resultHorizontalTable").innerHTML = rowDateHtml + rowStaffHtml;
+        return `<td ${cls}>${item.day}</td>`;
+      }).join("");
+      tableHtml += `<tr><td>日期</td>${dateCells}</tr>`;
+      if (currentDepartment === "WARD") {
+        tableHtml += `<tr><td>9F</td>${result.schedule.map(item => `<td>${item.staff_9f}</td>`).join("")}</tr>`;
+        tableHtml += `<tr><td>6F</td>${result.schedule.map(item => `<td>${item.staff_6f}</td>`).join("")}</tr>`;
+      } else {
+        tableHtml += `<tr><td>\u503c\u73ed\u4eba\u54e1</td>${result.schedule.map(item => `<td>${item.staff}</td>`).join("")}</tr>`;
+      }
+      document.getElementById("resultHorizontalTable").innerHTML = tableHtml;
 
       let statsHtml = "";
       result.stats.forEach(st => {
@@ -916,6 +1057,7 @@
       document.getElementById("inputView").style.display = "block";
     }
 
+    drawStaticAsciiBackground();
     initApp();
   </script>
 </body>
