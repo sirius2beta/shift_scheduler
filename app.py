@@ -63,6 +63,33 @@ def save_roster(roster_list, department="ICU"):
     save_json_file(CONFIG_FILE, rosters)
 
 
+def weekend_balance_days(year, month, num_days, holidays_1based):
+    """Return days counted as Saturday/Sunday for weekend fairness."""
+    saturdays = {d for d in range(num_days) if date(year, month, d + 1).weekday() == 5}
+    sundays = {d for d in range(num_days) if date(year, month, d + 1).weekday() == 6}
+    holiday_days = sorted(int(day) - 1 for day in holidays_1based if 1 <= int(day) <= num_days)
+
+    block = []
+    blocks = []
+    for day in holiday_days:
+        if block and day != block[-1] + 1:
+            blocks.append(block)
+            block = []
+        block.append(day)
+    if block:
+        blocks.append(block)
+
+    for holiday_block in blocks:
+        if len(holiday_block) < 2:
+            continue
+        saturdays.difference_update(holiday_block)
+        sundays.difference_update(holiday_block)
+        saturdays.update(holiday_block[:-1])
+        sundays.add(holiday_block[-1])
+
+    return sorted(saturdays), sorted(sundays)
+
+
 def diagnose_infeasibility(
     month,
     staff_names,
@@ -338,8 +365,7 @@ def solve_ward_schedule(data, staff_list):
                           for d in range(num_days) for area in range(2))
                       <= num_days * 2 - min_diff)
 
-    saturdays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 5]
-    sundays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 6]
+    saturdays, sundays = weekend_balance_days(year, month, num_days, holidays_1based)
     weekend_imbalance = []
     for i in range(num_staff):
         sat_points = sum(worked[i, d] + full[i, d] for d in saturdays)
@@ -511,8 +537,7 @@ def api_solve():
 
 
 
-    saturdays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 5]
-    sundays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 6]
+    saturdays, sundays = weekend_balance_days(year, month, num_days, holidays_1based)
     weekend_imbalance = []
     for i in range(num_staff):
         sat_count = sum(X[i, d] for d in saturdays)
