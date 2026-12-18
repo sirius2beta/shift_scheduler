@@ -164,8 +164,13 @@ def api_roster():
     department = request.args.get("department", "ICU").upper()
     if department not in ("ICU", "WARD"):
         return jsonify({"error": "Invalid department"}), 400
+    drafts = load_json_file(DRAFT_FILE, {})
+    year = request.args.get("year")
+    month = request.args.get("month")
     if request.method == "GET":
-        return jsonify({"roster": load_saved_roster(department)})
+        key = f"{department}-{year}-{month}" if year and month else None
+        monthly_roster = (drafts.get(key) or {}).get("roster") if key else None
+        return jsonify({"roster": monthly_roster or load_saved_roster(department)})
 
     data = request.json
     roster = [
@@ -178,7 +183,14 @@ def api_roster():
         }
         for item in data.get("roster", [])
     ]
-    save_roster(roster, department)
+    year = data.get("year")
+    month = data.get("month")
+    if year is not None and month is not None:
+        key = f"{department}-{int(year)}-{int(month)}"
+        drafts.setdefault(key, {})["roster"] = roster
+        save_json_file(DRAFT_FILE, drafts)
+    else:
+        save_roster(roster, department)
     return jsonify({"saved": True})
 
 
@@ -222,10 +234,10 @@ def api_draft():
     # 若有傳入草稿內容才覆寫該月草稿；若只是單純切換月份則僅更新 last_selected
     if "holidays" in data and "staff_marks" in data:
         key = f"{department}-{year}-{month}"
-        drafts[key] = {
+        drafts.setdefault(key, {}).update({
             "holidays": data["holidays"],
             "staff_marks": data["staff_marks"],
-        }
+        })
 
     save_json_file(DRAFT_FILE, drafts)
     return jsonify({"saved": True})
@@ -244,6 +256,7 @@ def get_calendar():
 
 def solve_ward_schedule(data, staff_list):
     month = int(data["month"])
+    year = int(data.get("year", 2026))
     num_days = int(data["num_days"])
     holidays_1based = set(int(day) for day in data["holidays"])
     seed = int(data.get("seed", 1))
@@ -325,7 +338,17 @@ def solve_ward_schedule(data, staff_list):
                           for d in range(num_days) for area in range(2))
                       <= num_days * 2 - min_diff)
 
-    model.Minimize(10 * max_qod + sum(all_qods))
+    saturdays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 5]
+    sundays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 6]
+    weekend_imbalance = []
+    for i in range(num_staff):
+        sat_points = sum(worked[i, d] + full[i, d] for d in saturdays)
+        sun_points = sum(worked[i, d] + full[i, d] for d in sundays)
+        difference = model.NewIntVar(0, num_days * 2, f"ward_weekend_imbalance_{i}")
+        model.AddAbsEquality(difference, sat_points - sun_points)
+        weekend_imbalance.append(difference)
+    weekend_priority = num_staff * num_days * 2 + 1
+    model.Minimize(weekend_priority * (10 * max_qod + sum(all_qods)) + sum(weekend_imbalance))
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 10.0
     solver.parameters.random_seed = seed
@@ -366,6 +389,7 @@ def api_solve():
     if department not in ("ICU", "WARD"):
         return jsonify({"success": False, "errors": ["無效的單位"]}), 400
     month = int(data["month"])
+    year = int(data.get("year", 2026))
     holidays_1based = set(data["holidays"])
     num_days = int(data["num_days"])
     staff_list = data["staff"]
@@ -487,7 +511,17 @@ def api_solve():
 
 
 
-    model.Minimize(10 * max_qod + sum(all_qods))
+    saturdays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 5]
+    sundays = [d for d in range(num_days) if date(year, month, d + 1).weekday() == 6]
+    weekend_imbalance = []
+    for i in range(num_staff):
+        sat_count = sum(X[i, d] for d in saturdays)
+        sun_count = sum(X[i, d] for d in sundays)
+        difference = model.NewIntVar(0, num_days, f"weekend_imbalance_{i}")
+        model.AddAbsEquality(difference, sat_count - sun_count)
+        weekend_imbalance.append(difference)
+    weekend_priority = (num_staff + 10) * num_days + 1
+    model.Minimize(weekend_priority * (10 * max_qod + sum(all_qods)) + sum(weekend_imbalance))
 
 
 

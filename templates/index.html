@@ -535,7 +535,8 @@
       <div class="bottom-actions">
         <span id="seedBadge" style="font-size:13px; color:#666; font-family:'Microsoft JhengHei',sans-serif;"></span>
         <button class="btn-outline" onclick="backToEdit()">返回修改預班表</button>
-        <button class="btn-black" onclick="runSolve(false)">試算</button>
+        <button class="btn-outline" id="previousScheduleBtn" onclick="showPreviousSchedule()">上一組</button>
+        <button class="btn-black" id="nextScheduleBtn" onclick="showNextSchedule()">下一組</button>
       </div>
     </div>
   </div>
@@ -585,6 +586,8 @@
     let currentDepartment = "ICU";
     let currentSeed = 1;
     let seenSchedules = [];
+    let scheduleResults = [];
+    let currentScheduleIndex = -1;
     let saveTimer = null;
 
     let daysMeta = [];
@@ -647,20 +650,18 @@
       initCrosshairHighlight();
 
       // 1. 同時載入「儲存的名單/額度」與「上次最後選定的年月草稿」
-      const [rosterRes, draftRes] = await Promise.all([
-        fetch(`/api/roster?department=${currentDepartment}`),
-        fetch(`/api/draft?department=${currentDepartment}`)
-      ]);
-      const rosterData = await rosterRes.json();
+      const draftRes = await fetch(`/api/draft?department=${currentDepartment}`);
       const draftData = await draftRes.json();
-
-      staffRows = makeStaffRows(rosterData.roster);
 
       // 2. 將下拉選單同步為上次最後停留的月份
       currentMonth = draftData.month;
       currentYear = draftData.year;
       document.getElementById("yearSelect").value = currentYear;
       document.getElementById("monthSelect").value = currentMonth;
+
+      const rosterRes = await fetch(`/api/roster?department=${currentDepartment}&year=${currentYear}&month=${currentMonth}`);
+      const rosterData = await rosterRes.json();
+      staffRows = makeStaffRows(rosterData.roster);
 
       // 3. 載入該月日曆並套用草稿
       await loadCalendarAndDraft(false);
@@ -687,28 +688,32 @@
       await persistCurrentState();
       currentDepartment = nextDepartment;
       seenSchedules = [];
-      const [rosterRes, draftRes] = await Promise.all([
-        fetch(`/api/roster?department=${currentDepartment}`),
-        fetch(`/api/draft?department=${currentDepartment}`)
-      ]);
-      const rosterData = await rosterRes.json();
+      scheduleResults = [];
+      currentScheduleIndex = -1;
+      const draftRes = await fetch(`/api/draft?department=${currentDepartment}`);
       const draftData = await draftRes.json();
-      staffRows = makeStaffRows(rosterData.roster);
       currentYear = draftData.year;
       currentMonth = draftData.month;
       document.getElementById("yearSelect").value = currentYear;
       document.getElementById("monthSelect").value = currentMonth;
+      const rosterRes = await fetch(`/api/roster?department=${currentDepartment}&year=${currentYear}&month=${currentMonth}`);
+      const rosterData = await rosterRes.json();
+      staffRows = makeStaffRows(rosterData.roster);
       await loadCalendarAndDraft(false);
     }
 
     async function loadCalendarAndDraft(saveMonthSelection = true) {
+      if (saveMonthSelection) {
+        clearTimeout(saveTimer);
+        await persistCurrentState();
+      }
       currentYear = parseInt(document.getElementById("yearSelect").value);
       currentMonth = parseInt(document.getElementById("monthSelect").value);
       document.getElementById("errorBox").style.display = "none";
 
       // 若是使用者手動切換下拉選單，立刻把新選定的月份記錄下來
       if (saveMonthSelection) {
-        fetch("/api/draft", {
+        await fetch("/api/draft", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ department: currentDepartment, year: currentYear, month: currentMonth })
@@ -720,8 +725,12 @@
         fetch(`/api/draft?department=${currentDepartment}&year=${currentYear}&month=${currentMonth}`)
       ]);
 
+      const rosterRes = await fetch(`/api/roster?department=${currentDepartment}&year=${currentYear}&month=${currentMonth}`);
+
       const calData = await calRes.json();
       const draftData = await draftRes.json();
+      const rosterData = await rosterRes.json();
+      staffRows = makeStaffRows(rosterData.roster);
       daysMeta = calData.days;
 
       staffRows.forEach(s => {
@@ -779,7 +788,7 @@
         fetch(`/api/roster?department=${currentDepartment}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ roster: rosterPayload })
+          body: JSON.stringify({ roster: rosterPayload, year: currentYear, month: currentMonth })
         }),
         fetch("/api/draft", {
           method: "POST",
@@ -950,8 +959,8 @@
       if (resetSeed) {
         currentSeed = 1;
         seenSchedules = []; // 從預班表重新開始試算時，清空歷史紀錄
-      } else {
-        currentSeed += 1;
+        scheduleResults = [];
+        currentScheduleIndex = -1;
       }
 
       const errorBox = document.getElementById("errorBox");
@@ -959,6 +968,7 @@
 
       const payload = {
         department: currentDepartment,
+        year: currentYear,
         month: currentMonth,
         num_days: daysMeta.length,
         holidays: daysMeta.filter(d => d.is_holiday).map(d => d.day),
@@ -1013,13 +1023,37 @@
         seenSchedules.push(result.assignment_indices);
       }
 
+      scheduleResults.push(result);
+      currentScheduleIndex = scheduleResults.length - 1;
       renderResultView(result);
+    }
+
+    function updateScheduleNavigation() {
+      document.getElementById("previousScheduleBtn").disabled = currentScheduleIndex <= 0;
+      document.getElementById("nextScheduleBtn").textContent =
+        currentScheduleIndex < scheduleResults.length - 1 ? "下一組" : "試算下一組";
+    }
+
+    function showPreviousSchedule() {
+      if (currentScheduleIndex <= 0) return;
+      currentScheduleIndex -= 1;
+      renderResultView(scheduleResults[currentScheduleIndex]);
+    }
+
+    function showNextSchedule() {
+      if (currentScheduleIndex < scheduleResults.length - 1) {
+        currentScheduleIndex += 1;
+        renderResultView(scheduleResults[currentScheduleIndex]);
+      } else {
+        runSolve(false);
+      }
     }
 
     function renderResultView(result) {
       document.getElementById("inputView").style.display = "none";
       document.getElementById("resultView").style.display = "block";
 
+      updateScheduleNavigation();
       const monthName = MONTH_NAMES[currentMonth - 1];
       const departmentName = currentDepartment === "WARD" ? "\u4e00\u822c\u75c5\u623f" : "ICU";
       document.getElementById("resultTitle").textContent = `${currentYear} / ${monthName} ${departmentName}`;
