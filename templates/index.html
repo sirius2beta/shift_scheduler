@@ -784,18 +784,18 @@
           marks: s.marks
         }))
       };
-      await Promise.all([
-        fetch(`/api/roster?department=${currentDepartment}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ roster: rosterPayload, year: currentYear, month: currentMonth })
-        }),
-        fetch("/api/draft", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(draftPayload)
-        })
-      ]);
+      // Both endpoints update draft_schedules.json; write sequentially so one
+      // request cannot overwrite the other request's monthly changes.
+      await fetch(`/api/roster?department=${currentDepartment}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roster: rosterPayload, year: currentYear, month: currentMonth })
+      });
+      await fetch("/api/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draftPayload)
+      });
       if (msg) {
         const badge = document.getElementById("saveStatus");
         badge.textContent = msg;
@@ -850,7 +850,7 @@
             <div class="name-cell-wrap">
               <span class="del-row-btn" onclick="removeStaffRow(${rIdx})" title="刪除此人員">✕</span>
               <input class="cell-input" value="${staff.name}"
-                onchange="staffRows[${rIdx}].name = this.value; scheduleAutoSave();" />
+                oninput="staffRows[${rIdx}].name = this.value; scheduleAutoSave();" />
             </div>
           </td>
           <td class="cell-clickable thick-left ${bottomCls}" onclick="togglePrevDay(${rIdx}, 'prev_m2')">
@@ -869,22 +869,22 @@
         bodyHtml += `
           <td class="thick-left ${bottomCls}">
             <input class="cell-input" type="number" min="0" value="${staff.req_w}"
-              onchange="staffRows[${rIdx}].req_w = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+              oninput="staffRows[${rIdx}].req_w = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
           </td>
           <td class="thick-right ${bottomCls}">
             <input class="cell-input" type="number" min="0" value="${staff.req_h}"
-              onchange="staffRows[${rIdx}].req_h = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+              oninput="staffRows[${rIdx}].req_h = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
           </td>
           ${currentDepartment === "WARD" ? `
           <td class="thick-left ${bottomCls}">
             <input class="cell-input" type="number" min="0" value="${staff.req_w_full || 0}"
               aria-label="\u5e73\u65e5\u96d9\u5340\u73ed\u5929\u6578"
-              onchange="staffRows[${rIdx}].req_w_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+              oninput="staffRows[${rIdx}].req_w_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
           </td>
           <td class="thick-right ${bottomCls}">
             <input class="cell-input" type="number" min="0" value="${staff.req_h_full || 0}"
               aria-label="\u5047\u65e5\u96d9\u5340\u73ed\u5929\u6578"
-              onchange="staffRows[${rIdx}].req_h_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
+              oninput="staffRows[${rIdx}].req_h_full = parseInt(this.value)||0; updateSummaryText(); scheduleAutoSave();" />
           </td>` : ""}
         </tr>`;
       });
